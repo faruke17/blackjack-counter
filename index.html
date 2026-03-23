@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hi-Lo Card Counter</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <style>
+        body { font-family: Arial; background: #121212; color: white; text-align: center; margin: 0; padding: 20px; }
+        #video { width: 100%; max-width: 500px; border: 3px solid #00ff00; border-radius: 15px; }
+        .stats { font-size: 2.5em; font-weight: bold; margin: 20px 0; color: #00ff00; }
+        .log { background: #1e1e1e; padding: 10px; height: 100px; overflow-y: scroll; font-size: 0.9em; border-radius: 10px; }
+        button { background: #00ff00; border: none; padding: 15px 30px; font-size: 1.2em; border-radius: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <h1>عداد هاي-لو الذكي</h1>
+    <video id="video" autoplay playsinline></video>
+    
+    <div class="stats">المجموع الحالي: <span id="runningCount">0</span></div>
+    
+    <button onclick="startScanning()">ابدأ المسح الضوئي</button>
+    
+    <h3>السجل:</h3>
+    <div id="log" class="log"></div>
+
+    <script>
+        let runningCount = 0;
+        const video = document.getElementById('video');
+        const logBox = document.getElementById('log');
+        const countDisplay = document.getElementById('runningCount');
+        let isScanning = false;
+
+        // 1. تشغيل الكاميرا
+        async function setupCamera() {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: "environment" }, // استخدام الكاميرا الخلفية
+                audio: false 
+            });
+            video.srcObject = stream;
+        }
+
+        // 2. منطق عد الـ Hi-Lo
+        function updateHiLo(text) {
+            // تنظيف النص والبحث عن الأوراق
+            const highCards = ['10', 'J', 'Q', 'K', 'A', '11']; // قيم -1
+            const lowCards = ['2', '3', '4', '5', '6'];        // قيم +1
+            
+            let found = false;
+            
+            if (highCards.some(card => text.includes(card))) {
+                runningCount--;
+                found = true;
+            } else if (lowCards.some(card => text.includes(card))) {
+                runningCount++;
+                found = true;
+            }
+
+            if (found) {
+                countDisplay.innerText = runningCount;
+                logBox.innerHTML += `تم رصد: ${text} | المجموع: ${runningCount}<br>`;
+                logBox.scrollTop = logBox.scrollHeight;
+                // نطق الرقم لتسمعه وأنت تلعب
+                const utterance = new SpeechSynthesisUtterance(runningCount.toString());
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // 3. المسح الضوئي المستمر
+        async function startScanning() {
+            if (isScanning) return;
+            isScanning = true;
+            
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+
+            setInterval(async () => {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                // استخدام Tesseract لقراءة ما تراه الكاميرا
+                const result = await Tesseract.recognize(canvas, 'eng');
+                const detectedText = result.data.text.trim().toUpperCase();
+                
+                if (detectedText.length > 0) {
+                    updateHiLo(detectedText);
+                }
+            }, 2000); // يمسح كل ثانيتين لتوفير البطارية
+        }
+
+        setupCamera();
+    </script>
+</body>
+</html>
